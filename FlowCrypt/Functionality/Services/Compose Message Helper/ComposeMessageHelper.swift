@@ -111,6 +111,10 @@ final class ComposeMessageHelper {
         let hidesDecryptedSourceContent = shouldSendPlainMessage && input.hasDecryptedSourceContent
 
         var messageContent = input.removingDecryptedQuoteIfNeeded(from: contextToSend.message, isPlain: shouldSendPlainMessage)
+        let attachmentsForSending = input.attachmentsForSending(
+            contextToSend.attachments,
+            isPlain: shouldSendPlainMessage
+        )
         if shouldValidate {
             onStateChanged?(.validatingMessage)
 
@@ -138,9 +142,9 @@ final class ComposeMessageHelper {
                 messageContent = input.quotedText
             }
             let hasText = messageContent?.hasContent ?? false
-            let hasAttachments = !contextToSend.attachments.isEmpty
+            let hasAttachments = !attachmentsForSending.isEmpty
 
-            guard hasText || input.type.isForward || hasAttachments else {
+            guard hasText || (input.type.isForward && !hidesDecryptedSourceContent) || hasAttachments else {
                 throw MessageValidationError.emptyMessage
             }
 
@@ -171,10 +175,6 @@ final class ComposeMessageHelper {
             shouldValidate: shouldValidate
         ) : []
 
-        let attachmentsForSending = input.attachmentsForSending(
-            contextToSend.attachments,
-            isPlain: shouldSendPlainMessage
-        )
         let sendableAttachments: [SendableMsg.Attachment] = shouldValidate
             ? attachmentsForSending.map(\.sendableMsgAttachment)
             : []

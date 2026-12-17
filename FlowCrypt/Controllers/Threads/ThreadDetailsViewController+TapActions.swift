@@ -216,7 +216,10 @@ extension ThreadDetailsViewController {
             rfc822MsgId: input.rawMessage.rfc822MsgId,
             draftId: nil,
             shouldEncrypt: input.rawMessage.isPgp,
-            hasEncryptedContent: processedMessage.type == .encrypted || input.rawMessage.hasEncryptedMsgAttachment,
+            hasEncryptedContent: ComposeMessageInput.MessageQuoteInfo.sourceContainsEncryptedContent(
+                processedType: processedMessage.type,
+                message: input.rawMessage
+            ) || processedMessage.attachments.contains(where: \.isEncrypted),
             attachments: decryptedAttachments
         )
 

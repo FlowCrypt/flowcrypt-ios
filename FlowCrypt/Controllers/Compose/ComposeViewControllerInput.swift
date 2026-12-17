@@ -12,6 +12,8 @@ struct ComposeMessageInput: Equatable {
     static let empty = Self(type: .idle)
 
     struct MessageQuoteInfo: Equatable {
+        static let decryptedQuoteBoundary = "\u{2063}FC_DECRYPTED_QUOTE_BOUNDARY\u{2063}"
+
         let id: Identifier?
         let recipients: [Recipient]
         let ccRecipients: [Recipient]
@@ -81,14 +83,28 @@ struct ComposeMessageInput: Equatable {
     }
 
     func removingDecryptedQuoteIfNeeded(from content: String?, isPlain: Bool) -> String? {
-        guard isPlain, hasDecryptedSourceContent, let content else {
+        guard let content else {
             return content
+        }
+        let contentWithoutBoundary = content.replacingOccurrences(
+            of: MessageQuoteInfo.decryptedQuoteBoundary,
+            with: ""
+        )
+        guard isPlain, hasDecryptedSourceContent else {
+            return contentWithoutBoundary
+        }
+        if let boundaryRange = content.range(of: MessageQuoteInfo.decryptedQuoteBoundary) {
+            return String(content[..<boundaryRange.lowerBound])
         }
         let quote = quotedText
-        guard quote.isNotEmpty else {
-            return content
+        if !quote.isEmpty, let quoteRange = content.range(of: quote) {
+            return String(content[..<quoteRange.lowerBound]) + String(content[quoteRange.upperBound...])
         }
-        return content.replacingOccurrences(of: quote, with: "")
+        let intro = quotedIntro
+        if !intro.isEmpty, let introRange = content.range(of: intro) {
+            return String(content[..<introRange.lowerBound])
+        }
+        return contentWithoutBoundary
     }
 
     func attachmentsForSending(_ attachments: [MessageAttachment], isPlain: Bool) -> [MessageAttachment] {
@@ -99,7 +115,7 @@ struct ComposeMessageInput: Equatable {
         return attachments.filter { !sourceAttachmentIds.contains($0.id) }
     }
     
-    var quotedText: String {
+    private var quotedIntro: String {
         guard let info = self.type.info else { return "" }
 
         let dateFormatter = DateFormatter()
@@ -114,13 +130,17 @@ struct ComposeMessageInput: Equatable {
 
         let from = info.sender?.formatted ?? "unknown sender"
 
-        let text = "\n\n"
+        return "\n\n"
             + "compose_quote_from".localizeWithArguments(date, time, from)
             + "\n"
+    }
+
+    var quotedText: String {
+        guard let info = self.type.info else { return "" }
 
         let message = " > " + info.text.replacingOccurrences(of: "\n", with: "\n > ")
 
-        return text + message
+        return quotedIntro + message
     }
 }
 
@@ -170,6 +190,15 @@ extension ComposeMessageInput.InputType {
 }
 
 extension ComposeMessageInput.MessageQuoteInfo {
+    static func sourceContainsEncryptedContent(
+        processedType: ProcessedMessage.MessageType?,
+        message: Message
+    ) -> Bool {
+        processedType == .encrypted
+            || message.hasEncryptedMsgAttachment
+            || message.attachments.contains(where: \.isEncrypted)
+    }
+
     init(message: Message, processed: ProcessedMessage? = nil) {
         self.id = message.identifier
         self.recipients = message.to
@@ -185,7 +214,10 @@ extension ComposeMessageInput.MessageQuoteInfo {
         self.replyToMsgId = message.replyToMsgId
         self.inReplyTo = message.inReplyTo
         self.shouldEncrypt = message.isPgp
-        self.hasEncryptedContent = processed?.type == .encrypted || message.hasEncryptedMsgAttachment
+        self.hasEncryptedContent = Self.sourceContainsEncryptedContent(
+            processedType: processed?.type,
+            message: message
+        )
         self.attachments = processed?.attachments ?? message.attachments
     }
 }
