@@ -176,6 +176,9 @@ extension ComposeViewController {
         }
 
         if input.isQuote, !mutableString.string.contains(styledQuote.string) {
+            if input.hasDecryptedSourceContent {
+                mutableString.append(ComposeMessageInput.MessageQuoteInfo.decryptedQuoteBoundary.attributed(.regular(17)))
+            }
             mutableString.append(styledQuote)
         }
 
