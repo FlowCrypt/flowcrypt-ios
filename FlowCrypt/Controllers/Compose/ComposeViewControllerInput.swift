@@ -26,6 +26,7 @@ struct ComposeMessageInput: Equatable {
         let rfc822MsgId: String?
         let draftId: Identifier?
         let shouldEncrypt: Bool
+        let hasEncryptedContent: Bool
         let attachments: [MessageAttachment]
     }
 
@@ -73,6 +74,29 @@ struct ComposeMessageInput: Equatable {
 
     var attachments: [MessageAttachment] {
         type.info?.attachments ?? []
+    }
+
+    var hasDecryptedSourceContent: Bool {
+        type.info?.hasEncryptedContent ?? false
+    }
+
+    func removingDecryptedQuoteIfNeeded(from content: String?, isPlain: Bool) -> String? {
+        guard isPlain, hasDecryptedSourceContent, let content else {
+            return content
+        }
+        let quote = quotedText
+        guard quote.isNotEmpty else {
+            return content
+        }
+        return content.replacingOccurrences(of: quote, with: "")
+    }
+
+    func attachmentsForSending(_ attachments: [MessageAttachment], isPlain: Bool) -> [MessageAttachment] {
+        guard isPlain, hasDecryptedSourceContent else {
+            return attachments
+        }
+        let sourceAttachmentIds = Set(self.attachments.map(\.id))
+        return attachments.filter { !sourceAttachmentIds.contains($0.id) }
     }
     
     var quotedText: String {
@@ -161,6 +185,7 @@ extension ComposeMessageInput.MessageQuoteInfo {
         self.replyToMsgId = message.replyToMsgId
         self.inReplyTo = message.inReplyTo
         self.shouldEncrypt = message.isPgp
+        self.hasEncryptedContent = processed?.type == .encrypted || message.hasEncryptedMsgAttachment
         self.attachments = processed?.attachments ?? message.attachments
     }
 }

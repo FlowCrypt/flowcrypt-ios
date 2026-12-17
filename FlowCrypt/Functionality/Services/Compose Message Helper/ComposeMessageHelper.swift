@@ -108,8 +108,9 @@ final class ComposeMessageHelper {
         withPubKeys: Bool = true
     ) async throws -> SendableMsg {
         let subject = contextToSend.subject ?? ""
+        let hidesDecryptedSourceContent = shouldSendPlainMessage && input.hasDecryptedSourceContent
 
-        var messageContent = contextToSend.message
+        var messageContent = input.removingDecryptedQuoteIfNeeded(from: contextToSend.message, isPlain: shouldSendPlainMessage)
         if shouldValidate {
             onStateChanged?(.validatingMessage)
 
@@ -133,7 +134,7 @@ final class ComposeMessageHelper {
             }
 
             // Allow message forward without any added text
-            if !(contextToSend.message?.hasContent ?? false) && input.type.isForward {
+            if !(contextToSend.message?.hasContent ?? false) && input.type.isForward && !hidesDecryptedSourceContent {
                 messageContent = input.quotedText
             }
             let hasText = messageContent?.hasContent ?? false
@@ -170,8 +171,12 @@ final class ComposeMessageHelper {
             shouldValidate: shouldValidate
         ) : []
 
+        let attachmentsForSending = input.attachmentsForSending(
+            contextToSend.attachments,
+            isPlain: shouldSendPlainMessage
+        )
         let sendableAttachments: [SendableMsg.Attachment] = shouldValidate
-            ? contextToSend.attachments.map(\.sendableMsgAttachment)
+            ? attachmentsForSending.map(\.sendableMsgAttachment)
             : []
         let signingPrv = shouldSign ? try await prepareSigningKey(senderEmail: contextToSend.sender) : nil
 

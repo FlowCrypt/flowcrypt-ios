@@ -7,6 +7,7 @@
 //
 
 @testable import FlowCrypt
+import Foundation
 import XCTest
 
 class CoreTypesTest: XCTestCase {
@@ -54,6 +55,62 @@ class CoreTypesTest: XCTestCase {
         XCTAssertEqual(msgCopy.from, msg.from)
         XCTAssertEqual(msgCopy.subject, msg.subject)
         XCTAssertEqual(msgCopy.password, msg.password)
+    }
+
+    func test_reply_plain_excludes_decrypted_quote() {
+        let quotedText = "Decrypted quoted content"
+        let info = ComposeMessageInput.MessageQuoteInfo(
+            id: nil,
+            recipients: [],
+            ccRecipients: [],
+            bccRecipients: [],
+            sender: nil,
+            subject: "Re: test",
+            sentDate: Date(),
+            text: quotedText,
+            threadId: nil,
+            replyToMsgId: nil,
+            inReplyTo: nil,
+            rfc822MsgId: nil,
+            draftId: nil,
+            shouldEncrypt: true,
+            hasEncryptedContent: true,
+            attachments: []
+        )
+        let input = ComposeMessageInput(type: .reply(info))
+        let content = "My reply" + input.quotedText
+        let plainContent = input.removingDecryptedQuoteIfNeeded(from: content, isPlain: true)
+        XCTAssertEqual(plainContent, "My reply")
+        let encryptedContent = input.removingDecryptedQuoteIfNeeded(from: content, isPlain: false)
+        XCTAssertEqual(encryptedContent, content)
+    }
+
+    func test_plain_send_excludes_decrypted_forwarded_attachments() {
+        let sourceAttachment = MessageAttachment(name: "secret.txt", data: Data("secret".utf8))
+        let userAttachment = MessageAttachment(name: "note.txt", data: Data("note".utf8))
+        let info = ComposeMessageInput.MessageQuoteInfo(
+            id: nil,
+            recipients: [],
+            ccRecipients: [],
+            bccRecipients: [],
+            sender: nil,
+            subject: "Fwd: test",
+            sentDate: Date(),
+            text: "Decrypted forwarded content",
+            threadId: nil,
+            replyToMsgId: nil,
+            inReplyTo: nil,
+            rfc822MsgId: nil,
+            draftId: nil,
+            shouldEncrypt: true,
+            hasEncryptedContent: true,
+            attachments: [sourceAttachment]
+        )
+        let input = ComposeMessageInput(type: .forward(info))
+        let plainAttachments = input.attachmentsForSending([sourceAttachment, userAttachment], isPlain: true)
+        XCTAssertEqual(plainAttachments.map(\.name), ["note.txt"])
+        let encryptedAttachments = input.attachmentsForSending([sourceAttachment, userAttachment], isPlain: false)
+        XCTAssertEqual(encryptedAttachments.map(\.name), ["secret.txt", "note.txt"])
     }
 
     func test_get_unique_by_fingerprint_by_prefering_latest_last_modified() {
