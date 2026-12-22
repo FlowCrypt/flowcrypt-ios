@@ -710,9 +710,9 @@ test.serial('parseKeys ignores revocation signatures not issued by the key prima
   forgedVictim.revocationSignatures.push(foreignRevocation);
   const { json: forgedJson } = await endpoints.parseKeys({}, [Buffer.from(forgedVictim.armor())]);
   const forgedDetails = (forgedJson as { keyDetails: KeyDetails[] }).keyDetails[0];
-  expect(forgedDetails.revoked).to.be.false;
-  expect(forgedDetails.usableForEncryption).to.be.true;
-  expect(forgedDetails.usableForSigning).to.be.true;
+  expect(forgedDetails.revoked).to.equal(false);
+  expect(forgedDetails.usableForEncryption).to.equal(true);
+  expect(forgedDetails.usableForSigning).to.equal(true);
 
   const genuineRevocation = (
     await readSignature({
@@ -723,8 +723,8 @@ test.serial('parseKeys ignores revocation signatures not issued by the key prima
   revokedVictim.revocationSignatures.push(genuineRevocation);
   const { json: revokedJson } = await endpoints.parseKeys({}, [Buffer.from(revokedVictim.armor())]);
   const revokedDetails = (revokedJson as { keyDetails: KeyDetails[] }).keyDetails[0];
-  expect(revokedDetails.revoked).to.be.true;
-  expect(revokedDetails.usableForEncryption).to.be.false;
+  expect(revokedDetails.revoked).to.equal(true);
+  expect(revokedDetails.usableForEncryption).to.equal(false);
   t.pass();
 });
 
