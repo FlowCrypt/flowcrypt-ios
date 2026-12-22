@@ -185,3 +185,49 @@ extension LocalContactsProvider {
         }
     }
 }
+
+extension LocalContactsProvider {
+    /// Re-validates contact key revocation flags persisted before revocation signatures were verified.
+    func revalidateStoredPubKeys() async {
+        let revalidationKey = "pub_key_revocation_revalidation_v1"
+        guard !UserDefaults.standard.bool(forKey: revalidationKey) else {
+            return
+        }
+        do {
+            let storedPubKeys = try storage.objects(PubKeyRealmObject.self)
+                .filter("isRevoked == true")
+                .map { ($0.primaryFingerprint, $0.armored) }
+            for storedPubKey in storedPubKeys {
+                do {
+                    let parsed = try await core.parseKeys(
+                        armoredOrBinary: storedPubKey.1.data()
+                    )
+                    guard
+                        let keyDetails = parsed.keyDetails.first(where: {
+                            $0.fingerprints.contains(storedPubKey.0)
+                        }),
+                        !keyDetails.revoked
+                    else {
+                        continue
+                    }
+                    let realm = try storage
+                    try realm.write {
+                        if let object = realm.object(
+                            ofType: PubKeyRealmObject.self,
+                            forPrimaryKey: storedPubKey.0
+                        ) {
+                            object.isRevoked = false
+                            object.usableForEncryption = keyDetails.usableForEncryption
+                            object.usableForSigning = keyDetails.usableForSigning
+                        }
+                    }
+                } catch {
+                    logger.logError("Failed to revalidate stored public key \(storedPubKey.0): \(error)")
+                }
+            }
+            UserDefaults.standard.set(true, forKey: revalidationKey)
+        } catch {
+            logger.logError("Failed to revalidate stored public keys: \(error)")
+        }
+    }
+}

@@ -28,7 +28,7 @@ import {
 import { Xss } from './platform/xss';
 import { expect } from 'chai';
 import { Endpoints } from './mobile-interface/endpoints';
-import { config, decryptKey, PrivateKey, readKey } from 'openpgp';
+import { config, decryptKey, PrivateKey, readKey, readSignature } from 'openpgp';
 import { isFullyDecrypted, isFullyEncrypted } from './core/pgp';
 import { KeyDetails, PgpKey } from './core/pgp-key';
 import { MsgBlock } from './core/msg-block';
@@ -694,6 +694,37 @@ test.serial('parseKeys - revoked', async t => {
   };
   expect(json).to.deep.equal(expected);
   expectNoData(data);
+  t.pass();
+});
+
+test.serial('parseKeys ignores revocation signatures not issued by the key primary key', async t => {
+  const victim = await PgpKey.create([{ email: 'victim@example.com' }], 'curve25519', 'test-passphrase');
+  const attacker = await PgpKey.create([{ email: 'attacker@example.com' }], 'curve25519', 'test-passphrase');
+  const foreignRevocation = (
+    await readSignature({
+      armoredSignature: attacker.revCert.replace('PUBLIC KEY BLOCK', 'SIGNATURE'),
+    })
+  ).packets[0];
+
+  const forgedVictim = await readKey({ armoredKey: victim.public });
+  forgedVictim.revocationSignatures.push(foreignRevocation);
+  const { json: forgedJson } = await endpoints.parseKeys({}, [Buffer.from(forgedVictim.armor())]);
+  const forgedDetails = (forgedJson as { keyDetails: KeyDetails[] }).keyDetails[0];
+  expect(forgedDetails.revoked).to.be.false;
+  expect(forgedDetails.usableForEncryption).to.be.true;
+  expect(forgedDetails.usableForSigning).to.be.true;
+
+  const genuineRevocation = (
+    await readSignature({
+      armoredSignature: victim.revCert.replace('PUBLIC KEY BLOCK', 'SIGNATURE'),
+    })
+  ).packets[0];
+  const revokedVictim = await readKey({ armoredKey: victim.public });
+  revokedVictim.revocationSignatures.push(genuineRevocation);
+  const { json: revokedJson } = await endpoints.parseKeys({}, [Buffer.from(revokedVictim.armor())]);
+  const revokedDetails = (revokedJson as { keyDetails: KeyDetails[] }).keyDetails[0];
+  expect(revokedDetails.revoked).to.be.true;
+  expect(revokedDetails.usableForEncryption).to.be.false;
   t.pass();
 });
 
