@@ -290,7 +290,7 @@ export class OpenPGPKey {
         curve: (algoInfo as unknown as { curve: string }).curve,
         algorithmId: opgp.enums.publicKey[algoInfo.algorithm],
       },
-      revoked: keyWithoutWeakPackets.revocationSignatures.length > 0,
+      revoked: await keyWithoutWeakPackets.isRevoked(),
     } as Key);
     key[internal] = keyWithoutWeakPackets;
     key['rawKey'] = opgpKey;
