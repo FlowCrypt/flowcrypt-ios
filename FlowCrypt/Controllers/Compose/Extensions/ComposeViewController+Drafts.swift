@@ -75,6 +75,7 @@ extension ComposeViewController {
                     clientConfiguration: clientConfiguration,
                     input: draft.input,
                     contextToSend: draft.contextToSend,
+                    shouldSendPlainMessage: !shouldEncrypt,
                     shouldValidate: false,
                     shouldSign: false,
                     withPubKeys: shouldEncrypt
