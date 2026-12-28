@@ -187,6 +187,9 @@ struct AppStartup {
         }
 
         let contextWithUser = try await appContext.with(authType: authType, user: user)
+        await LocalContactsProvider(
+            encryptedStorage: appContext.encryptedStorage
+        ).revalidateStoredPubKeys()
         callback(contextWithUser)
     }
 }

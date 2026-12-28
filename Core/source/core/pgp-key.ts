@@ -376,7 +376,7 @@ export class PgpKey {
       created,
       expiration,
       lastModified,
-      revoked: k.revocationSignatures.length > 0,
+      revoked: await k.isRevoked(),
       usableForEncryption: await PgpKey.usable(armoredPublic, 'encrypt'),
       usableForSigning: await PgpKey.usable(armoredPublic, 'sign'),
     };
