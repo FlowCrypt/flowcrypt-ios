@@ -32,6 +32,7 @@ import { config, decryptKey, PrivateKey, readKey } from 'openpgp';
 import { isFullyDecrypted, isFullyEncrypted } from './core/pgp';
 import { KeyDetails, PgpKey } from './core/pgp-key';
 import { MsgBlock } from './core/msg-block';
+import { Str } from './core/common';
 
 const text = 'some\n汉\ntxt';
 const htmlContent = text.replace(/\n/g, '<br />');
@@ -44,6 +45,43 @@ test('version', async t => {
   expect(json).to.have.property('app_version');
   expectNoData(data);
   t.pass();
+});
+
+test('Str.parseEmail uses trailing mailbox address when quoted display name contains an address', t => {
+  const parsed = Str.parseEmail('"Signer <signer@example.com>" <relay@example.com>');
+  t.is(parsed.email, 'relay@example.com');
+  t.is(parsed.name, 'Signer <signer@example.com>');
+});
+
+test('Str.parseEmail ignores angle addresses inside comments', t => {
+  const parsed = Str.parseEmail('Relay <relay@example.com> (signer <signer@example.com>)');
+  t.is(parsed.email, 'relay@example.com');
+  t.is(parsed.name, 'Relay');
+});
+
+test('Str.parseEmail handles escaped quotes in display name before address', t => {
+  const parsed = Str.parseEmail('"Signer \\"<signer@example.com>\\"" <relay@example.com>');
+  t.is(parsed.email, 'relay@example.com');
+});
+
+test('Str.parseEmail rejects invalid mailbox address after quoted display name', t => {
+  const parsed = Str.parseEmail('"Signer <signer@example.com>" <not-an-email>');
+  t.is(parsed.email, undefined);
+});
+
+test('Str.parseEmail ignores greater-than text after mailbox address', t => {
+  const parsed = Str.parseEmail('Relay <relay@example.com> -> team');
+  t.is(parsed.email, 'relay@example.com');
+  t.is(parsed.name, 'Relay');
+});
+
+test('Str.parseEmail preserves plain and named mailbox parsing', t => {
+  t.is(Str.parseEmail('person@example.com').email, 'person@example.com');
+  t.is(Str.parseEmail('person@example.com').name, undefined);
+  const named = Str.parseEmail('Display Name <person@example.com>');
+  t.is(named.email, 'person@example.com');
+  t.is(named.name, 'Display Name');
+  t.is(Str.parseEmail('relay', 'DO-NOT-VALIDATE').email, 'relay');
 });
 
 test.serial('composeEmail and parseKeys with shouldHideArmorMeta', async t => {
